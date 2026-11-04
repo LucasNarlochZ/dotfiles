@@ -62,6 +62,14 @@ Invoke `pre-pr-review` with `TARGET_BRANCH` and the captured diff. Resolve its f
 
 Analyze the captured diff and prepare the final title and body before calling GitHub.
 
+Build the `How this fits` section from the repository's architecture docs and the diff, so a reviewer unfamiliar with the area understands where the change sits before reading the decisions:
+
+- Name the flow the change takes part in as a chain of components, from trigger to final effect.
+- Mark which components the PR adds, changes, or removes.
+- Link the architecture or module docs a reviewer should read for more context.
+- Keep it to three to six lines. Describe only flows the diff touches; never invent components or flows the docs and code do not show.
+- Omit the section for changes confined to one module with no effect on any flow, such as local refactors, typo fixes, or test-only changes.
+
 Use this title format:
 
 `[type]: [brief description]`
@@ -85,6 +93,13 @@ Use the following body structure, including only sections with real content:
 [TASK-123: Task title](task URL)
 
 [Summarize the relevant task context and explain how this pull request relates to it.]
+
+## How this fits
+[Trigger] → [component (changed)] → [component (new)] → [effect]
+
+[One or two sentences on the role of the changed components in that flow.]
+
+Context: [architecture doc](link)
 
 ## Decisions for human review
 Full log: [`decisions/{BRANCH_SLUG}.md`](link to the file in the PR). Comment on the file to discuss a decision.
@@ -143,3 +158,4 @@ If a decision file exists, replace `PR: pending` with the PR number and commit i
 - Skip the `Files Changed` table when fewer than three files changed.
 - Never invent tests, validation criteria, task details, or task relationships.
 - Summarize decisions in the PR body only from the decision file; the file stays the source of truth.
+- Base `How this fits` on the architecture docs and the diff; if the docs do not describe the flow, say so in the section instead of guessing.
