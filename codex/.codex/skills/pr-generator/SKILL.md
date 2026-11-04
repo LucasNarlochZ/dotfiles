@@ -54,7 +54,16 @@ Invoke `pre-pr-review` with `TARGET_BRANCH` and the captured diff. Resolve its f
 - Invoke `update-docs` with the captured diff before generating the pull request.
 - Let `update-docs` invoke `write-doc` when documentation changes are needed.
 - If the repository uses a `CHANGELOG.md` workflow, invoke `changelog-generator` with the same diff.
-- Run these preparations in this order: `update-docs`, `changelog-generator` when applicable, then PR generation.
+- If a decision file from `decision-log` exists, promote its lasting decisions as described below.
+- Run these preparations in this order: `update-docs`, decision promotion, `changelog-generator` when applicable, then PR generation.
+
+Promote decisions with lasting impact (architecture, external contracts, data model, operational policy) to permanent documentation:
+
+1. For each candidate, choose the destination: an ADR through `adr-generator`, the repository's architecture or module docs through `write-doc`, or the team documentation repository when the project instructions or memory name one. Skip decisions that only matter for this PR.
+2. Before creating anything, show the user each proposal: the decision, destination repository, file path, document type, and a short outline of the content. Ask for permission per document and wait for an explicit answer.
+3. Create only the approved documents, following the destination repository's own conventions (language, format, build commands) from its agent instructions or README.
+4. Commit in each repository following its commit rules. Ask before pushing a repository other than the current one.
+5. Add `- **Promoted to:** {path or link}` to each promoted entry in the decision file.
 
 *OBS:* If the repository uses a different version system(like towncrier), search for the related docs and use the repository version system.
 
@@ -102,7 +111,7 @@ Use the following body structure, including only sections with real content:
 Context: [architecture doc](link)
 
 ## Decisions for human review
-Full log: [`decisions/{BRANCH_SLUG}.md`](link to the file in the PR). Comment on the file to discuss a decision.
+Full log: [`docs/decisions/{BRANCH_SLUG}.{PR_NUMBER}.md`](link to the file in the PR). Comment on the file to discuss a decision.
 
 - **D1: [title]** ([tag]): [one-line decision and risk if wrong]
 - **D2: [title]** ([tag]): [one-line decision and risk if wrong]
@@ -145,7 +154,13 @@ gh pr view --json number,url,headRefName,baseRefName,changedFiles,additions,dele
 
 Use the response to confirm the PR was created against the intended target branch.
 
-If a decision file exists, replace `PR: pending` with the PR number and commit it.
+If a decision file exists:
+
+1. Rename it with `git mv docs/decisions/{BRANCH_SLUG}.md docs/decisions/{BRANCH_SLUG}.{PR_NUMBER}.md`.
+2. Replace `PR: pending` with the PR number.
+3. Commit with `docs: link decision log to #{PR_NUMBER}`.
+4. Ask for permission, then push.
+5. Update the decision link in the PR body with `gh pr edit` after asking for permission.
 
 ## Rules
 

@@ -1,6 +1,6 @@
 ---
 name: decision-log
-description: Record the context-dependent decisions made while building a branch in a per-branch decision file, so human review can focus on them, and finalize the file before merge. Use when starting work on a branch, when a non-obvious choice is made during implementation, or when the user asks to log, list, or finalize decisions.
+description: Record the context-dependent decisions made while building a branch in a per-PR decision file that stays in the repository, so human review can focus on them. Use when starting work on a branch, when a non-obvious choice is made during implementation, or when the user asks to log or list decisions.
 license: MIT
 compatibility: opencode
 metadata:
@@ -10,7 +10,7 @@ metadata:
 
 ## What I do
 
-Keep a per-branch decision file that lists only the decisions a human reviewer must judge: choices that depend on product, data, operational, or team context that code review cannot verify. The file is committed in the PR so reviewers can comment on each decision, and it is removed before merge after lasting decisions are promoted.
+Keep a per-branch decision file that lists only the decisions a human reviewer must judge: choices that depend on product, data, operational, or team context that code review cannot verify. The file is committed in the PR so reviewers can comment on each decision, and it stays in the repository after merge as a permanent, searchable record.
 
 ## Trigger
 
@@ -18,7 +18,6 @@ Any message like:
 - "Log this decision"
 - "Start a decision log for this branch"
 - "What decisions have we made so far?"
-- "Finalize the decision log before merge"
 
 Also apply it on your own during implementation whenever a choice matches the criteria in Step 2.
 
@@ -26,7 +25,7 @@ Also apply it on your own during implementation whenever a choice matches the cr
 
 ### Step 1: Locate or create the file
 
-Use `decisions/{BRANCH_SLUG}.md` at the repository root, where `BRANCH_SLUG` is the current branch name with `/` replaced by `-`. Create it with this header when missing:
+Use `docs/decisions/{BRANCH_SLUG}.md` while the PR does not exist yet, where `BRANCH_SLUG` is the current branch name with `/` replaced by `-`. Once the PR is open, the file is `docs/decisions/{BRANCH_SLUG}.{PR_NUMBER}.md`; `pr-generator` performs the rename. Match either name when looking for the file. Create it with this header when missing:
 
 ```markdown
 # Decisions: {BRANCH_NAME}
@@ -76,13 +75,10 @@ Write `Check` as an assertion that another agent can verify against the code, su
 - Update an entry in place when the decision changes during review; do not append a contradicting one.
 - Commit the file with `docs: update decision log` while working, following the repository's commit rules.
 
-### Step 5: Finalize before merge
+### Step 5: Treat merged files as history
 
-When the user says the PR is approved or asks to finalize:
-
-1. For each entry with lasting impact (architecture, contracts, data model, operational policy), propose where it should live: an ADR through `adr-generator`, the repository architecture docs, or the team docs repository. Ask before writing.
-2. Write the approved promotions.
-3. Delete the decision file and commit with `chore: remove decision log for #{PR_NUMBER}`.
+- After merge, never edit a decision file of another PR. If a later branch changes a merged decision, log a new entry that names the superseded one, for example `Supersedes: docs/decisions/{OTHER_FILE}.md D2`.
+- When a decision is promoted to an ADR or another doc, add `- **Promoted to:** {link}` to its entry.
 
 ## Rules
 
@@ -90,4 +86,4 @@ When the user says the PR is approved or asks to finalize:
 - Log decisions when they are made, not reconstructed at PR time.
 - Every entry must point to a `file:line` and have a verifiable `Check`.
 - Never log a decision that the code does not implement; fix the code or the entry.
-- The decision file never reaches the target branch; it is removed before merge.
+- The decision file is kept after merge; promotion to ADRs or other docs is done by `pr-generator` with the user's approval.

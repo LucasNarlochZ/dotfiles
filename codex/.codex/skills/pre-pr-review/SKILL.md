@@ -27,7 +27,7 @@ Ask for the target branch if it is not provided.
 
 1. Resolve `TARGET_BRANCH` and the current branch.
 2. Capture the diff once and reuse it: `git diff {TARGET_BRANCH}...HEAD` plus `--stat`.
-3. Read the decision file from `decision-log` (`decisions/{BRANCH_SLUG}.md`). If it does not exist, continue; Step 2A will produce candidate entries.
+3. Read the decision file from `decision-log` (`docs/decisions/{BRANCH_SLUG}.md` or `docs/decisions/{BRANCH_SLUG}.{PR_NUMBER}.md`). If it does not exist, continue; Step 2A will produce candidate entries.
 4. Collect the standards: the repository's agent instructions (`AGENTS.md`, `CLAUDE.md`) and the architecture and standards docs they reference.
 
 ### Step 2: Run the analyses in parallel
