@@ -29,6 +29,16 @@ Ask for the target branch if it is not provided.
 2. Capture the diff once and reuse it: `git diff {TARGET_BRANCH}...HEAD` plus `--stat`.
 3. Read the decision file from `decision-log` (`docs/decisions/{BRANCH_SLUG}.md` or `docs/decisions/{BRANCH_SLUG}.{PR_NUMBER}.md`). If it does not exist, continue; Step 2A will produce candidate entries.
 4. Collect the standards: the repository's agent instructions (`AGENTS.md`, `CLAUDE.md`) and the architecture and standards docs they reference.
+5. Classify the risk of each changed file. Mark a file **high risk** when its changes touch any of:
+   - Authentication, authorization, or permission checks
+   - Secrets, credentials, tokens, or encryption
+   - Parsing or validation of untrusted input at a system boundary (HTTP, queues, device messages, webhooks)
+   - Money, billing, or quotas
+   - Database migrations, schema changes, or bulk or destructive data operations
+   - IAM policies, network exposure, or other infrastructure permissions
+   - Any area the project instructions list as sensitive
+
+   Classify by what the changed lines do, not by file name. Deleting a file that enforced one of these is also high risk. Keep the list with a one-line reason per file.
 
 ### Step 2: Run the analyses in parallel
 
@@ -77,6 +87,7 @@ Rerun only analyses A and B on the updated branch to confirm the decision file a
 
 Return a short summary for the PR:
 - Number of decisions in the file and whether all are implemented
+- High-risk files that require human line-by-line review, each with its reason
 - Findings fixed, findings recorded as decisions, findings left open with reason
 
 ## Rules
@@ -88,3 +99,4 @@ Return a short summary for the PR:
 - Do not change code or the decision file without the author's approval.
 - A deliberate deviation from standards is a decision, not a defect, once it is recorded with a reason.
 - Never write or infer a decision's `Why`; it always comes from the author.
+- AI analyses never replace human line-by-line review of high-risk files. The author may add files to the high-risk list; removing one requires the author's explicit confirmation and reason, which goes into the PR's review guide.

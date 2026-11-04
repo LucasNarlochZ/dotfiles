@@ -79,6 +79,14 @@ Build the `How this fits` section from the repository's architecture docs and th
 - Keep it to three to six lines. Describe only flows the diff touches; never invent components or flows the docs and code do not show.
 - Omit the section for changes confined to one module with no effect on any flow, such as local refactors, typo fixes, or test-only changes.
 
+Build the `Review guide` section from the diff and the `pre-pr-review` report, so the reviewer knows where to spend attention:
+
+- **Start here:** one to three files that hold the core of the change, each with a few words on why.
+- **Line review required:** every high-risk file from the `pre-pr-review` report, with its reason. Never drop a file from this list; if the author removed one during the pre-PR review, state that and the author's reason.
+- **Skim:** generated files, lockfiles, renames, mechanical deletions such as removed legacy code or bundled datasets, and tests that mirror the implementation.
+- **Out of scope:** what the PR intentionally does not cover, and where that work will happen when known.
+- Omit an item when it has no content. Omit the whole section when fewer than three files changed and none is high risk.
+
 Use this title format:
 
 `[type]: [brief description]`
@@ -116,6 +124,12 @@ Full log: [`docs/decisions/{BRANCH_SLUG}.{PR_NUMBER}.md`](link to the file in th
 - **D1: [title]** ([tag]): [one-line decision and risk if wrong]
 - **D2: [title]** ([tag]): [one-line decision and risk if wrong]
 
+## Review guide
+- **Start here:** `[path]` ([why])
+- **Line review required:** `[path]` ([risk reason])
+- **Skim:** `[path or pattern]` ([why it is safe to skim])
+- **Out of scope:** [excluded work and where it will happen]
+
 ## Changes
 - [Key change]
 - [Key change]
@@ -128,7 +142,7 @@ Full log: [`docs/decisions/{BRANCH_SLUG}.{PR_NUMBER}.md`](link to the file in th
 - [Edge cases actually covered]
 
 ## Notes for reviewers
-[Call out areas needing attention, uncertainties, or intentionally excluded scope.]
+[Call out uncertainties or anything a reviewer should know that the sections above do not cover.]
 ```
 
 Include `Closes TASK-123` only when the retrieved task context and the diff show that the pull request completes the task. Otherwise, use a neutral task reference.
@@ -174,3 +188,4 @@ If a decision file exists:
 - Never invent tests, validation criteria, task details, or task relationships.
 - Summarize decisions in the PR body only from the decision file; the file stays the source of truth.
 - Base `How this fits` on the architecture docs and the diff; if the docs do not describe the flow, say so in the section instead of guessing.
+- List high-risk files under `Line review required` even when the decision review covers them; decision review does not replace reading sensitive code.
