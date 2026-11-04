@@ -35,7 +35,7 @@ Ask for the target branch if it is not provided.
 Launch one subagent per analysis in a single message. Do not pass the author's conversation, reasoning, or plan to any of them. Give each one only the inputs listed below.
 
 **A. Decision completeness** (diff, decision file, previous implementation of removed or changed code)
-Find context-dependent choices the code makes that the decision file does not list, using the criteria in `decision-log` Step 2. Compare against the previous implementation to find behavior changes. Return each as a draft decision entry with `Source: completeness-pass`.
+Find context-dependent choices the code makes that the decision file does not list, using the criteria in `decision-log` Step 2. Compare against the previous implementation to find behavior changes. Return each as a draft decision entry with `Source: completeness-pass`. Fill every field except `Why`, which only the author can answer; leave it empty.
 
 **B. Decision conformance** (decision file, diff, files referenced by each entry)
 For each entry, verify its `Check` against the code. Return `implemented`, `not implemented`, or `partially implemented` with `file:line` evidence. Flag entries whose `Where` is stale.
@@ -60,7 +60,14 @@ Each finding must include: analysis, `file:line`, claim, concrete failure scenar
 
 ### Step 4: Resolve with the author
 
-Present the grouped findings concisely, each with `file:line`. Apply only the fixes and decision entries the author accepts. Use `decision-log` to write entries. Commit fixes atomically following the repository's commit rules.
+Present the grouped findings concisely, each with `file:line`. Apply only the fixes and decision entries the author accepts. Commit fixes atomically following the repository's commit rules.
+
+For each missing decision the author wants to record:
+
+1. Show the draft entry and ask the author why the choice was made, and whether the listed alternatives are correct.
+2. Wait for the answer. Write the author's reason in `Why`, keeping their meaning; only tighten the wording.
+3. If the author does not know why, or the choice was unintentional, ask whether to change the code instead. Do not record a decision without a reason.
+4. Add the entry through `decision-log`.
 
 ### Step 5: Re-check once
 
@@ -80,3 +87,4 @@ Return a short summary for the PR:
 - Report only high- or medium-confidence findings with a `file:line`.
 - Do not change code or the decision file without the author's approval.
 - A deliberate deviation from standards is a decision, not a defect, once it is recorded with a reason.
+- Never write or infer a decision's `Why`; it always comes from the author.
