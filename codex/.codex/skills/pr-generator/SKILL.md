@@ -45,7 +45,11 @@ git diff {TARGET_BRANCH}...HEAD
 
 Read the complete output and reuse it across every remaining step. Do not switch to `gh pr diff` as the primary analysis source.
 
-### 4. Prepare repository documentation
+### 4. Run the pre-PR review
+
+Invoke `pre-pr-review` with `TARGET_BRANCH` and the captured diff. Resolve its findings with the user before continuing. If it changed code, recapture the diff.
+
+### 5. Prepare repository documentation
 
 - Invoke `update-docs` with the captured diff before generating the pull request.
 - Let `update-docs` invoke `write-doc` when documentation changes are needed.
@@ -54,7 +58,7 @@ Read the complete output and reuse it across every remaining step. Do not switch
 
 *OBS:* If the repository uses a different version system(like towncrier), search for the related docs and use the repository version system.
 
-### 5. Draft the pull request
+### 6. Draft the pull request
 
 Analyze the captured diff and prepare the final title and body before calling GitHub.
 
@@ -82,6 +86,12 @@ Use the following body structure, including only sections with real content:
 
 [Summarize the relevant task context and explain how this pull request relates to it.]
 
+## Decisions for human review
+Full log: [`decisions/{BRANCH_SLUG}.md`](link to the file in the PR). Comment on the file to discuss a decision.
+
+- **D1: [title]** ([tag]): [one-line decision and risk if wrong]
+- **D2: [title]** ([tag]): [one-line decision and risk if wrong]
+
 ## Changes
 - [Key change]
 - [Key change]
@@ -99,7 +109,7 @@ Use the following body structure, including only sections with real content:
 
 Include `Closes TASK-123` only when the retrieved task context and the diff show that the pull request completes the task. Otherwise, use a neutral task reference.
 
-### 6. Create the pull request
+### 7. Create the pull request
 
 Ask for the user's permission immediately before running the non-read-only GitHub command. After approval, run:
 
@@ -112,13 +122,15 @@ EOF
 
 Save the PR URL from the output.
 
-### 7. Verify the created pull request
+### 8. Verify the created pull request
 
 ```bash
 gh pr view --json number,url,headRefName,baseRefName,changedFiles,additions,deletions
 ```
 
 Use the response to confirm the PR was created against the intended target branch.
+
+If a decision file exists, replace `PR: pending` with the PR number and commit it.
 
 ## Rules
 
@@ -130,3 +142,4 @@ Use the response to confirm the PR was created against the intended target branc
 - Skip `Added`, `Modified`, or `Removed` subsections when they have no content.
 - Skip the `Files Changed` table when fewer than three files changed.
 - Never invent tests, validation criteria, task details, or task relationships.
+- Summarize decisions in the PR body only from the decision file; the file stays the source of truth.
