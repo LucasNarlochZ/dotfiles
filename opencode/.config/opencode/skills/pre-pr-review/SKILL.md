@@ -44,8 +44,16 @@ Ask for the target branch if it is not provided.
 
 Launch one subagent per analysis in a single message. Do not pass the author's conversation, reasoning, or plan to any of them. Give each one only the inputs listed below.
 
-**A. Decision completeness** (diff, decision file, previous implementation of removed or changed code)
-Find context-dependent choices the code makes that the decision file does not list, using the criteria in `decision-log` Step 2. Compare against the previous implementation to find behavior changes. Return each as a draft decision entry with `Source: completeness-pass`. Fill every field except `Why`, which only the author can answer; leave it empty.
+**A. Decision completeness** (test diff, code diff, decision file, previous implementation and its tests)
+Use the tests as the main source for decisions the file does not list:
+
+1. Go through every new test and every changed assertion in an existing test. Read assertions, not only test names; a single changed `assert` can be a behavior change.
+2. Label each one: the decision entry it covers (`D{N}`), `preserved` (the previous implementation or its tests show the same behavior), or `internal` (no effect outside the module).
+3. Treat every assertion with no label as a candidate decision.
+4. Then scan the code diff for changed public behavior (API responses, messages and payloads, migrations, schemas) that no test asserts, and add those as candidates.
+5. Keep only candidates that match the criteria in `decision-log` Step 2.
+
+Return the label for each test and each candidate as a draft decision entry with `Source: completeness-pass`. Fill every field except `Why`, which only the author can answer; leave it empty.
 
 **B. Decision conformance** (decision file, diff, files referenced by each entry)
 For each entry, verify its `Check` against the code. Return `implemented`, `not implemented`, or `partially implemented` with `file:line` evidence. Flag entries whose `Where` is stale.
