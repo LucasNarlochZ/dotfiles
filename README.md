@@ -127,6 +127,8 @@ The shell setup uses Oh My Zsh with the Powerlevel10k theme and a small set of p
 
 ## tmux
 
+Branch workspaces combine Git worktrees, wtp setup hooks, tmuxinator layouts, and sesh navigation. Start with `wt feature/alexa`; see [Branch workspaces](docs/workspaces.md) for installation, commands, hooks, and safe cleanup.
+
 tmux is configured for vi-style copy mode, mouse support, clipboard integration, session persistence, and smooth Neovim navigation.
 
 ### Plugins

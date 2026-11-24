@@ -1,0 +1,89 @@
+# Branch workspaces
+
+Run `wt feature/alexa` from any directory in a Git repository to create or resume a branch workspace. Each workspace starts with four tmux windows rooted in its worktree: `1:nvim`, `2:terminal`, `3:terminal`, and `4:terminal`.
+
+## Quick start
+
+The commands and template are part of the existing `zsh` and `tmux` Stow packages:
+
+```sh
+cd ~/dotfiles
+stow zsh tmux
+exec zsh
+```
+
+From a project:
+
+```sh
+wt feature/alexa
+wt-list
+wt-switch
+wt-clean --base main
+wt-rm feature/alexa --base main
+```
+
+Inside tmux, press `prefix W` to open the session picker. Reload the configuration with `tmux source-file ~/.tmux.conf` after installing these dotfiles.
+
+## Commands
+
+| Command | Behavior |
+| --- | --- |
+| `wt <branch>` | Resume an existing worktree or create one with `wtp`, run its configured hooks, create the session, then attach or switch to it |
+| `wt-list` | List this repository's worktrees, showing running, stopped, unmanaged, or failed setup state |
+| `wt-switch` | Select a live tmux session across repositories through `sesh` and `fzf`; Escape cancels |
+| `wt-rm <branch> [--base <ref>]` | Check safety, ask for the branch name as confirmation, then remove its worktree and stop its session |
+| `wt-clean [--base <ref>]` | Report eligible workspaces and reasons for skipping others |
+| `wt-clean --apply [--base <ref>]` | Ask for confirmation separately for every eligible workspace |
+| `wt --setup-complete <branch>` | Resume after manually completing a previously failed setup |
+
+New branches start from the primary worktree's current `HEAD`. Existing local branches are reused; remote branches known to Git are passed to `wtp` for tracking. Commands do not fetch. Existing worktrees are adopted without rerunning creation hooks.
+
+Session names contain the repository name, branch name with separators replaced, and a short hash of the repository path and branch. The hash distinguishes names such as `feature/a` and `feature-a`, and repositories sharing the same directory name. Reopening a running session preserves its panes and processes; it does not recreate the four-window layout.
+
+## Project setup hooks
+
+`wtp` reads `.wtp.yml` in the primary worktree. Configure a separate worktree directory per repository to avoid collisions between repositories with identically named branches. For a repository named `backend`, a configuration could be:
+
+```yaml
+version: "1.0"
+defaults:
+  base_dir: "../backend.worktrees"
+hooks:
+  post_create:
+    - type: copy
+      from: ".env"
+    - type: command
+      command: "uv sync"
+```
+
+Choose commands appropriate to the project and keep copied secrets ignored by Git. Hooks execute commands from the project's configuration, so review them before using an unfamiliar repository. No dependency installer is selected automatically. Without a project configuration, `wtp` uses its default `../worktrees` location and has no setup hooks.
+
+If creation or a hook fails, `wt` reports the failure and does not start a tmux session. A worktree created before the failure stays available. Complete the failed hooks manually in that worktree, then use `wt --setup-complete <branch>` to acknowledge the repair. Ordinary resume refuses a workspace whose setup is still marked incomplete.
+
+## Cleanup safeguards
+
+Cleanup compares the branch with `--base`, then repository configuration `wt.base`, then the local `origin/HEAD` reference, in that order. Configure a persistent target if needed:
+
+```sh
+git config wt.base main
+```
+
+Only branches whose tips are ancestors of the target are eligible. Squash merges and rebases may leave a branch ineligible; inspect it manually. Remote references reflect the last fetch.
+
+Cleanup refuses the primary worktree, the selected local target branch, the current working directory's worktree, the current tmux session, locked or missing worktrees, uncommitted changes, untracked files, and unmerged work. It only removes workspaces registered by `wt`. Switch out of a workspace before removing it.
+
+Confirmation removes ignored files too, including copied `.env` files and local environments, and terminates processes in the associated session. Git branches are retained. Cleanup delegates to `git worktree remove` with the exact registered path and never forces removal; using the exact path avoids ambiguous directory-name matching in `wtp remove`. If worktree removal fails, the session stays running.
+
+Avoid editing or committing in a workspace while another terminal is removing it. The command checks safety again after confirmation, but cannot prevent independent Git commands from racing with cleanup.
+
+## Persistence and dependencies
+
+The workflow requires Linux, Python 3.9 or newer, Git, tmux, Neovim, [wtp](https://github.com/satococoa/wtp), [tmuxinator](https://github.com/tmuxinator/tmuxinator), [sesh](https://github.com/joshmedeski/sesh), and fzf. Ruby is required by tmuxinator. Zoxide supports sesh's directory navigation. User-installed Ruby gem executables are added to Zsh's `PATH`.
+
+Verified tool versions are wtp 2.11.1, tmuxinator 3.4.2, sesh 2.34.0, fzf 0.75.0, and tmux 3.4. Wtp 2.11.1 reports hook failures as warnings with a successful exit status; `wt` also checks its hook-failure warning before marking setup complete.
+
+Resurrect and continuum are already in the tmux plugin configuration. Continuum saves every 15 minutes and restores saved sessions when tmux starts. Resurrect uses its Neovim session strategy; save a Neovim session with `:mksession! Session.vim` in the worktree when you want editor session restoration. Live files, terminal state, and processes remain intact while the tmux server runs. A system restart restores saved session structure and supported programs, not arbitrary process memory or unsaved editor buffers.
+
+The command implementation is `zsh/.local/bin/wt`; the other four commands link to it. The reusable layout is `tmux/.config/tmuxinator/workspace.yml`. Workspace records and a lock live beside the shared Git directory as `wt-workspaces.json` and `wt-workspaces.lock`, so all worktrees of a repository share one registry. Keep that registry if you want cleanup and resume to retain ownership information. Worktree paths are checked before cleanup; external moves require inspecting and repairing the registry.
+
+To inspect a workspace, run `wt-list`, `git worktree list`, and `tmux list-windows -t <session>`. The four-window template applies when creating a session; subsequent user changes to its windows are preserved.
