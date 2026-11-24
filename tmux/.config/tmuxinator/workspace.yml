@@ -1,0 +1,18 @@
+<% require 'json' %>
+name: <%= ENV.fetch('WT_SESSION').to_json %>
+root: <%= ENV.fetch('WT_ROOT').to_json %>
+attach: false
+startup_window: nvim
+windows:
+  - nvim:
+      panes:
+        - nvim
+  - terminal:
+      panes:
+        - null
+  - terminal:
+      panes:
+        - null
+  - terminal:
+      panes:
+        - null

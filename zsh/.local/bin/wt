@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+
+def run(*args, cwd=None, check=True, capture=True, env=None):
+    return subprocess.run(args, cwd=cwd, check=check, text=True,
+                          stdout=subprocess.PIPE if capture else None,
+                          stderr=subprocess.PIPE if capture else None, env=env)
+
+
+def git(*args, cwd=None, check=True):
+    return run('git', *args, cwd=cwd, check=check)
+
+
+def require(*commands):
+    missing = [command for command in commands if not shutil.which(command)]
+    if missing:
+        raise ValueError('Missing tools: ' + ', '.join(missing))
+
+
+def worktrees(root):
+    entries = []
+    for block in git('worktree', 'list', '--porcelain', '-z', cwd=root).stdout.split('\0\0'):
+        entry = {}
+        for line in block.split('\0'):
+            key, _, value = line.partition(' ')
+            if key:
+                entry[key] = value
+        if 'worktree' in entry:
+            entries.append(entry)
+    return entries
+
+
+def find_tree(root, branch):
+    return next((t for t in worktrees(root)
+                 if t.get('branch') == 'refs/heads/' + branch), None)
+
+
+def session_name(root, branch):
+    slug = re.sub(r'[^a-zA-Z0-9_-]+', '-', root.name + '-' + branch).strip('-')[:90]
+    suffix = hashlib.sha256((str(root) + '\0' + branch).encode()).hexdigest()[:10]
+    return slug + '-' + suffix
+
+
+def session_exists(name):
+    return run('tmux', 'has-session', '-t', '=' + name, check=False).returncode == 0
+
+
+def save(path, records):
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(records, indent=2) + '\n')
+    temporary.replace(path)
+
+
+def create_worktree(command, root):
+    failed_hook = False
+    with subprocess.Popen(command, cwd=root, text=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT) as process:
+        for line in process.stdout:
+            print(line, end='', flush=True)
+            if 'Warning: Hook execution failed:' in line:
+                failed_hook = True
+        return process.wait() == 0 and not failed_hook
+
+
+def start_session(root, branch, entry):
+    name = entry['session']
+    if session_exists(name):
+        actual = run('tmux', 'show-options', '-qv', '-t', '=' + name + ':', '@wt-root').stdout.strip()
+        if actual and actual != entry['path']:
+            raise ValueError(f'Session {name} exists but does not belong to this workspace.')
+        if not actual:
+            run('tmux', 'set-option', '-t', '=' + name + ':', '@wt-root', entry['path'])
+        return name
+    require('tmuxinator', 'nvim')
+    template = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config'))) / 'tmuxinator/workspace.yml'
+    if not template.is_file():
+        raise ValueError(f'Missing template: {template}. Run stow zsh tmux in your dotfiles.')
+    env = dict(os.environ, WT_SESSION=name, WT_ROOT=entry['path'])
+    run('tmuxinator', 'start', '-p', str(template), '--no-attach', cwd=root, env=env, capture=False)
+    if not session_exists(name):
+        raise ValueError('tmuxinator did not create the expected session.')
+    run('tmux', 'set-option', '-t', '=' + name + ':', '@wt-root', entry['path'])
+    run('tmux', 'set-option', '-t', '=' + name + ':', '@wt-branch', branch)
+    run('tmux', 'set-option', '-t', '=' + name + ':', 'base-index', '1')
+    run('tmux', 'move-window', '-r', '-t', '=' + name)
+    return name
+
+
+def create(root, records, state, branch, setup_complete):
+    valid = git('check-ref-format', '--branch', branch, check=False)
+    if branch.startswith('-') or valid.returncode or valid.stdout.strip() != branch:
+        raise ValueError('Provide a valid, literal Git branch name.')
+    tree = find_tree(root, branch)
+    entry = records.get(branch)
+    if entry and tree and entry.get('path') != tree['worktree']:
+        raise ValueError('Worktree path changed outside wt; inspect the workspace registry first.')
+    if tree is None:
+        require('wtp', 'tmuxinator', 'nvim')
+        records[branch] = {'session': session_name(root, branch), 'setup': False}
+        save(state, records)
+        local = git('show-ref', '--verify', '--quiet', 'refs/heads/' + branch, cwd=root, check=False).returncode == 0
+        remote = git('for-each-ref', '--format=%(refname)', 'refs/remotes', cwd=root).stdout.splitlines()
+        remote = any(ref.partition('refs/remotes/')[2].partition('/')[2] == branch for ref in remote)
+        command = ['wtp', 'add', branch] if local or remote else ['wtp', 'add', '-b', branch]
+        completed = create_worktree(command, root)
+        tree = find_tree(root, branch)
+        if tree:
+            records[branch]['path'] = tree['worktree']
+            records[branch]['setup'] = completed
+        save(state, records)
+        if not completed or tree is None:
+            raise ValueError('Worktree setup failed. Fix the reported problem before resuming; see docs/workspaces.md.')
+        entry = records[branch]
+    elif entry is None:
+        entry = {'path': tree['worktree'], 'session': session_name(root, branch), 'setup': True}
+        records[branch] = entry
+    if setup_complete:
+        entry['setup'] = True
+    save(state, records)
+    if not entry['setup']:
+        raise ValueError('Setup previously failed. Complete the hooks manually, then run wt --setup-complete ' + branch)
+    if 'locked' in tree or 'prunable' in tree or not Path(tree['worktree']).is_dir():
+        raise ValueError('Worktree is locked, missing, or prunable; inspect git worktree list.')
+    return start_session(root, branch, entry)
+
+
+def merge_base(root, explicit):
+    base = explicit or git('config', '--get', 'wt.base', cwd=root, check=False).stdout.strip()
+    if not base:
+        base = git('symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD', cwd=root, check=False).stdout.strip()
+    if not base:
+        raise ValueError('Set the cleanup target with --base main or git config wt.base main.')
+    if base.startswith('-') or git('rev-parse', '--verify', base + '^{commit}', cwd=root, check=False).returncode:
+        raise ValueError('Cleanup base must resolve to an existing commit.')
+    return base
+
+
+def removal_reason(root, branch, entry, base):
+    tree = find_tree(root, branch)
+    if tree is None or tree['worktree'] != entry.get('path'):
+        return 'worktree missing or moved'
+    target = Path(entry['path']).resolve()
+    if target == root:
+        return 'primary worktree'
+    if Path.cwd().resolve().is_relative_to(target):
+        return 'current working directory is inside this worktree'
+    if 'locked' in tree or 'prunable' in tree or not target.is_dir():
+        return 'locked, missing, or prunable worktree'
+    current = os.environ.get('TMUX')
+    if current and session_exists(entry['session']):
+        active = run('tmux', 'display-message', '-p', '#S').stdout.strip()
+        if active == entry['session']:
+            return 'current tmux session; switch to another workspace first'
+    if git('status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none', cwd=target).stdout:
+        return 'uncommitted or untracked files'
+    base_ref = git('rev-parse', '--symbolic-full-name', base, cwd=root).stdout.strip()
+    if base_ref == 'refs/heads/' + branch:
+        return 'cleanup target branch'
+    if git('merge-base', '--is-ancestor', 'refs/heads/' + branch, base, cwd=root, check=False).returncode:
+        return 'branch is not fully merged into ' + base
+    if session_exists(entry['session']):
+        owner = run('tmux', 'show-options', '-qv', '-t', '=' + entry['session'] + ':', '@wt-root').stdout.strip()
+        if owner and owner != entry['path']:
+            return 'tmux session ownership does not match'
+    return None
+
+
+def remove(root, records, state, branch, base):
+    if branch not in records:
+        raise ValueError('This branch is not managed by wt.')
+    entry = records[branch]
+    reason = removal_reason(root, branch, entry, base)
+    if reason:
+        raise ValueError(f'Refusing to remove {branch}: {reason}.')
+    print(f'Remove {entry["path"]} and stop session {entry["session"]}?')
+    print('Ignored files will be removed and running processes will stop. The branch is retained.')
+    if input('Type the branch name to confirm: ') != branch:
+        print('Skipped.')
+        return
+    reason = removal_reason(root, branch, entry, base)
+    if reason:
+        raise ValueError(f'Refusing to remove {branch}: {reason}.')
+    git('worktree', 'remove', entry['path'], cwd=root)
+    if session_exists(entry['session']):
+        run('tmux', 'kill-session', '-t', '=' + entry['session'])
+    del records[branch]
+    save(state, records)
+    print('Removed ' + branch)
+
+
+def switch_workspace():
+    require('sesh', 'fzf')
+    sessions = run('sesh', 'list', '-t', '--no-cache').stdout
+    selected = subprocess.run(['fzf', '--prompt=Workspace> ', '--height=60%', '--reverse'],
+                              input=sessions, text=True, stdout=subprocess.PIPE)
+    if selected.returncode == 0 and selected.stdout.strip():
+        return run('sesh', 'connect', selected.stdout.strip(), capture=False).returncode
+    return 0
+
+
+def main():
+    command = Path(sys.argv[0]).name
+    parser = argparse.ArgumentParser(description='Persistent branch workspaces with wtp and tmux.')
+    if command in ('wt', 'wt-rm'):
+        parser.add_argument('branch')
+    if command in ('wt-rm', 'wt-clean'):
+        parser.add_argument('--base', help='branch containing completed work (default: wt.base or origin/HEAD)')
+    if command == 'wt':
+        parser.add_argument('--setup-complete', action='store_true', help='acknowledge manually repaired setup hooks')
+    if command == 'wt-clean':
+        parser.add_argument('--apply', action='store_true', help='confirm removal of each eligible workspace')
+    args = parser.parse_args()
+    require('git', 'tmux')
+    if command == 'wt-switch':
+        return switch_workspace()
+    common = Path(git('rev-parse', '--path-format=absolute', '--git-common-dir').stdout.strip())
+    trees = worktrees(Path.cwd())
+    if not trees or 'bare' in trees[0]:
+        raise ValueError('Run this command inside a non-bare Git repository.')
+    root = Path(trees[0]['worktree']).resolve()
+    state = common / 'wt-workspaces.json'
+    with (common / 'wt-workspaces.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        records = json.loads(state.read_text()) if state.exists() else {}
+        if command == 'wt':
+            name = create(root, records, state, args.branch, args.setup_complete)
+        elif command == 'wt-list':
+            for tree in worktrees(root):
+                branch = tree.get('branch', '(detached)').removeprefix('refs/heads/')
+                entry = records.get(branch)
+                status = ('running' if session_exists(entry['session']) else 'stopped') if entry else 'unmanaged'
+                if entry and not entry['setup']:
+                    status = 'setup failed'
+                print(f'{branch}\t{status}\t{tree["worktree"]}')
+        elif command == 'wt-rm':
+            remove(root, records, state, args.branch, merge_base(root, args.base))
+        elif command == 'wt-clean':
+            base = merge_base(root, args.base)
+            for branch, entry in list(records.items()):
+                reason = removal_reason(root, branch, entry, base)
+                print(f'{branch}: {reason or "eligible for cleanup"}')
+                if args.apply and not reason:
+                    remove(root, records, state, branch, base)
+    if command == 'wt':
+        if os.environ.get('TMUX'):
+            return run('tmux', 'switch-client', '-t', '=' + name, capture=False).returncode
+        return run('tmux', 'attach-session', '-t', '=' + name, capture=False).returncode
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (ValueError, OSError, subprocess.CalledProcessError, EOFError) as error:
+        print('wt: ' + str(error), file=sys.stderr)
+        if isinstance(error, subprocess.CalledProcessError) and error.stderr:
+            print(error.stderr.strip(), file=sys.stderr)
+        sys.exit(1)
+    except KeyboardInterrupt:
+        sys.exit(130)
