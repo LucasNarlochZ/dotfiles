@@ -165,7 +165,7 @@ def current_session():
     return run('tmux', 'display-message', '-p', *target, '#S').stdout.strip()
 
 
-def removal_reason(root, branch, entry, base, allow_current=False):
+def removal_reason(root, branch, entry, base, allow_current=False, require_merged=True):
     tree = find_tree(root, branch)
     if tree is None or tree['worktree'] != entry.get('path'):
         return 'worktree missing or moved'
@@ -180,10 +180,11 @@ def removal_reason(root, branch, entry, base, allow_current=False):
         return 'current tmux session; use wt-rm to remove it explicitly'
     if git('status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none', cwd=target).stdout:
         return 'uncommitted or untracked files'
-    base_ref = git('rev-parse', '--symbolic-full-name', base, cwd=root).stdout.strip()
-    if base_ref == 'refs/heads/' + branch:
-        return 'cleanup target branch'
-    if git('merge-base', '--is-ancestor', 'refs/heads/' + branch, base, cwd=root, check=False).returncode:
+    if base:
+        base_ref = git('rev-parse', '--symbolic-full-name', base, cwd=root).stdout.strip()
+        if base_ref == 'refs/heads/' + branch:
+            return 'cleanup target branch'
+    if require_merged and git('merge-base', '--is-ancestor', 'refs/heads/' + branch, base, cwd=root, check=False).returncode:
         return 'branch is not fully merged into ' + base
     if session_exists(entry['session']):
         owner = run('tmux', 'show-options', '-qv', '-t', '=' + entry['session'] + ':', '@wt-root').stdout.strip()
@@ -192,11 +193,11 @@ def removal_reason(root, branch, entry, base, allow_current=False):
     return None
 
 
-def remove(root, records, state, branch, base, allow_current=False):
+def remove(root, records, state, branch, base, allow_current=False, require_merged=True):
     if branch not in records:
         raise ValueError('This branch is not managed by wt.')
     entry = records[branch]
-    reason = removal_reason(root, branch, entry, base, allow_current)
+    reason = removal_reason(root, branch, entry, base, allow_current, require_merged)
     if reason:
         raise ValueError(f'Refusing to remove {branch}: {reason}.')
     print(f'Remove {entry["path"]} and stop session {entry["session"]}?')
@@ -204,7 +205,7 @@ def remove(root, records, state, branch, base, allow_current=False):
     if input('Type the branch name to confirm: ') != branch:
         print('Skipped.')
         return
-    reason = removal_reason(root, branch, entry, base, allow_current)
+    reason = removal_reason(root, branch, entry, base, allow_current, require_merged)
     if reason:
         raise ValueError(f'Refusing to remove {branch}: {reason}.')
     if session_exists(entry['session']):
@@ -217,7 +218,7 @@ def remove(root, records, state, branch, base, allow_current=False):
                 run('tmux', 'switch-client', '-c', client, '-t', '=' + destination)
     if allow_current:
         os.chdir(root)
-    reason = removal_reason(root, branch, entry, base, allow_current)
+    reason = removal_reason(root, branch, entry, base, allow_current, require_merged)
     if reason:
         raise ValueError(f'Refusing to remove {branch}: {reason}.')
     git('worktree', 'remove', entry['path'], cwd=root)
@@ -245,7 +246,9 @@ def main():
     if command == 'wt-rm':
         parser.add_argument('branch', nargs='?', help='branch to remove (default: current worktree branch)')
     if command in ('wt-rm', 'wt-clean'):
-        parser.add_argument('--base', help='branch containing completed work (default: wt.base or origin/HEAD)')
+        description = ('optional branch to protect from removal' if command == 'wt-rm'
+                       else 'branch containing completed work (default: wt.base or origin/HEAD)')
+        parser.add_argument('--base', help=description)
     if command == 'wt':
         parser.add_argument('--setup-complete', action='store_true', help='acknowledge manually repaired setup hooks')
     if command == 'wt-clean':
@@ -280,7 +283,7 @@ def main():
                 print(f'{branch}\t{status}\t{tree["worktree"]}')
         elif command == 'wt-rm':
             removed_session = remove(root, records, state, args.branch,
-                                     merge_base(root, args.base), allow_current=True)
+                                     base, allow_current=True, require_merged=False)
         elif command == 'wt-clean':
             base = merge_base(root, args.base)
             for branch, entry in list(records.items()):
@@ -304,6 +307,7 @@ if __name__ == '__main__':
         sys.exit(main())
     except (ValueError, OSError, subprocess.CalledProcessError, EOFError) as error:
         print('wt: ' + str(error), file=sys.stderr)
+            base = merge_base(root, args.base) if args.base else None
         if isinstance(error, subprocess.CalledProcessError) and error.stderr:
             print(error.stderr.strip(), file=sys.stderr)
         sys.exit(1)
