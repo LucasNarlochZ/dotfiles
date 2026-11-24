@@ -101,12 +101,8 @@ def initialize_wtp(root, common):
 
 
 def allow_environment(destination):
-    if not shutil.which('direnv'):
-        return
-    for name in ('.envrc', '.env'):
-        if (Path(destination) / name).is_file():
-            run('direnv', 'allow', name, cwd=destination, capture=False)
-            return
+    if shutil.which('direnv') and (Path(destination) / '.envrc').is_file():
+        run('direnv', 'allow', '.', cwd=destination, capture=False)
 
 
 def start_session(root, branch, entry):
