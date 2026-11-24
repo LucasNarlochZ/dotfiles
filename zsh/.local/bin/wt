@@ -72,6 +72,17 @@ def create_worktree(command, root):
         return process.wait() == 0 and not failed_hook
 
 
+def copy_environment(root, destination):
+    for name in ('.envrc', '.env'):
+        source = root / name
+        target = Path(destination) / name
+        if not source.is_file() or os.path.lexists(target):
+            continue
+        with source.open('rb') as incoming, target.open('xb') as outgoing:
+            os.fchmod(outgoing.fileno(), source.stat().st_mode & 0o777)
+            shutil.copyfileobj(incoming, outgoing)
+
+
 def start_session(root, branch, entry):
     name = entry['session']
     if session_exists(name):
@@ -131,6 +142,7 @@ def create(root, records, state, branch, setup_complete):
         raise ValueError('Setup previously failed. Complete the hooks manually, then run wt --setup-complete ' + branch)
     if 'locked' in tree or 'prunable' in tree or not Path(tree['worktree']).is_dir():
         raise ValueError('Worktree is locked, missing, or prunable; inspect git worktree list.')
+    copy_environment(root, entry['path'])
     return start_session(root, branch, entry)
 
 

@@ -1,6 +1,6 @@
 # Branch workspaces
 
-Run `wt feature/alexa` from any directory in a Git repository to create or resume a branch workspace. Each workspace starts with four tmux windows rooted in its worktree: `1:nvim`, `2:terminal`, `3:terminal`, and `4:terminal`.
+Run `wt feature/alexa` from any directory in a Git repository to create or resume a branch workspace. Each workspace starts with four tmux windows rooted in its worktree: `1:nvim`, `2:terminal`, `3:terminal`, and `4:terminal`. The first window runs `nvim .` to open the worktree directory.
 
 ## Quick start
 
@@ -42,6 +42,10 @@ Session names contain the repository name, branch name with separators replaced,
 
 ## Project setup hooks
 
+Before starting or resuming the session, `wt` copies `.envrc` and `.env` from the primary worktree when present and missing in the destination. Existing files and symlinks are preserved, and copied files retain their source permissions. This also fills missing files in existing workspaces. Keep both files ignored by Git where appropriate. Direnv still requires its normal trust approval for a copied `.envrc`.
+
+Default copying happens after `wtp` creation hooks. If a hook needs these files, configure copy hooks before that command:
+
 `wtp` reads `.wtp.yml` in the primary worktree. Configure a separate worktree directory per repository to avoid collisions between repositories with identically named branches. For a repository named `backend`, a configuration could be:
 
 ```yaml
@@ -52,6 +56,8 @@ hooks:
   post_create:
     - type: copy
       from: ".env"
+    - type: copy
+      from: ".envrc"
     - type: command
       command: "uv sync"
 ```
