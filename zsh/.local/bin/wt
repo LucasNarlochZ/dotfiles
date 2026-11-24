@@ -100,7 +100,17 @@ def initialize_wtp(root, common):
                          + '\n'.join(missing) + '\n')
 
 
+def allow_environment(destination):
+    if not shutil.which('direnv'):
+        return
+    for name in ('.envrc', '.env'):
+        if (Path(destination) / name).is_file():
+            run('direnv', 'allow', name, cwd=destination, capture=False)
+            return
+
+
 def start_session(root, branch, entry):
+    allow_environment(entry['path'])
     name = entry['session']
     if session_exists(name):
         actual = run('tmux', 'show-options', '-qv', '-t', '=' + name + ':', '@wt-root').stdout.strip()

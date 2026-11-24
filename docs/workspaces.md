@@ -42,7 +42,9 @@ Session names contain the repository name, branch name with separators replaced,
 
 ## Project setup hooks
 
-Before starting or resuming the session, `wt` copies `.envrc` and `.env` from the primary worktree when present and missing in the destination. Existing files and symlinks are preserved, and copied files retain their source permissions. This also fills missing files in existing workspaces. Keep both files ignored by Git where appropriate. Direnv still requires its normal trust approval for a copied `.envrc`.
+Before starting or resuming the session, `wt` copies `.envrc` and `.env` from the primary worktree when present and missing in the destination. Existing files and symlinks are preserved, and copied files retain their source permissions. This also fills missing files in existing workspaces. Keep both files ignored by Git where appropriate.
+
+When direnv is installed, every session creation or resume runs `direnv allow` for the workspace's `.envrc`, or `.env` if no `.envrc` exists. This includes the primary-repository session used during cleanup. Missing direnv or environment files are skipped. Authorization failures stop session startup or resume and report the error. Your existing shell hook loads the authorized environment; loading `.env` directly still depends on direnv's dotenv configuration.
 
 Default copying happens after `wtp` creation hooks. If a hook needs these files, configure copy hooks before that command:
 
