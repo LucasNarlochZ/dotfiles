@@ -76,7 +76,11 @@ git config wt.base main
 
 Only branches whose tips are ancestors of the target are eligible. Squash merges and rebases may leave a branch ineligible; inspect it manually. Remote references reflect the last fetch.
 
-Cleanup refuses the primary worktree, the selected local target branch, the current working directory's worktree, the current tmux session, locked or missing worktrees, uncommitted changes, untracked files, and unmerged work. It only removes workspaces registered by `wt`. Switch out of a workspace before removing it.
+Cleanup refuses the primary worktree, the selected local target branch, locked or missing worktrees, uncommitted changes, untracked files, and unmerged work. It only removes workspaces registered by `wt`.
+
+You can run `wt-rm <branch> --base main` inside the workspace being removed. After confirmation, attached tmux clients move to a session rooted in the primary repository, creating its four-window layout if needed. Cleanup changes its own working directory to the primary repository, rechecks safety, removes the worktree, saves the registry, releases the lock, and finally stops the old session. This ordering lets cleanup finish before terminating its own terminal. If removal fails, the old session remains available, although clients may already have switched.
+
+`wt-clean` continues to skip the current directory's worktree and the current tmux session; use `wt-rm` explicitly to remove those. Outside tmux, cleanup cannot change your parent shell's directory: after removing its current worktree, change that shell to the primary repository.
 
 Confirmation removes ignored files too, including copied `.env` files and local environments, and terminates processes in the associated session. Git branches are retained. Cleanup delegates to `git worktree remove` with the exact registered path and never forces removal; using the exact path avoids ambiguous directory-name matching in `wtp remove`. If worktree removal fails, the session stays running.
 
