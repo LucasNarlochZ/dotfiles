@@ -157,22 +157,27 @@ def merge_base(root, explicit):
     return base
 
 
-def removal_reason(root, branch, entry, base):
+def current_session():
+    if not os.environ.get('TMUX'):
+        return None
+    pane = os.environ.get('TMUX_PANE')
+    target = ['-t', pane] if pane else []
+    return run('tmux', 'display-message', '-p', *target, '#S').stdout.strip()
+
+
+def removal_reason(root, branch, entry, base, allow_current=False):
     tree = find_tree(root, branch)
     if tree is None or tree['worktree'] != entry.get('path'):
         return 'worktree missing or moved'
     target = Path(entry['path']).resolve()
     if target == root:
         return 'primary worktree'
-    if Path.cwd().resolve().is_relative_to(target):
+    if not allow_current and Path.cwd().resolve().is_relative_to(target):
         return 'current working directory is inside this worktree'
     if 'locked' in tree or 'prunable' in tree or not target.is_dir():
         return 'locked, missing, or prunable worktree'
-    current = os.environ.get('TMUX')
-    if current and session_exists(entry['session']):
-        active = run('tmux', 'display-message', '-p', '#S').stdout.strip()
-        if active == entry['session']:
-            return 'current tmux session; switch to another workspace first'
+    if not allow_current and current_session() == entry['session']:
+        return 'current tmux session; use wt-rm to remove it explicitly'
     if git('status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none', cwd=target).stdout:
         return 'uncommitted or untracked files'
     base_ref = git('rev-parse', '--symbolic-full-name', base, cwd=root).stdout.strip()
@@ -187,11 +192,11 @@ def removal_reason(root, branch, entry, base):
     return None
 
 
-def remove(root, records, state, branch, base):
+def remove(root, records, state, branch, base, allow_current=False):
     if branch not in records:
         raise ValueError('This branch is not managed by wt.')
     entry = records[branch]
-    reason = removal_reason(root, branch, entry, base)
+    reason = removal_reason(root, branch, entry, base, allow_current)
     if reason:
         raise ValueError(f'Refusing to remove {branch}: {reason}.')
     print(f'Remove {entry["path"]} and stop session {entry["session"]}?')
@@ -199,15 +204,27 @@ def remove(root, records, state, branch, base):
     if input('Type the branch name to confirm: ') != branch:
         print('Skipped.')
         return
-    reason = removal_reason(root, branch, entry, base)
+    reason = removal_reason(root, branch, entry, base, allow_current)
+    if reason:
+        raise ValueError(f'Refusing to remove {branch}: {reason}.')
+    if session_exists(entry['session']):
+        clients = run('tmux', 'list-clients', '-t', '=' + entry['session'],
+                      '-F', '#{client_name}').stdout.splitlines()
+        if clients:
+            primary = {'path': str(root), 'session': session_name(root, '@primary')}
+            destination = start_session(root, '@primary', primary)
+            for client in clients:
+                run('tmux', 'switch-client', '-c', client, '-t', '=' + destination)
+    if allow_current:
+        os.chdir(root)
+    reason = removal_reason(root, branch, entry, base, allow_current)
     if reason:
         raise ValueError(f'Refusing to remove {branch}: {reason}.')
     git('worktree', 'remove', entry['path'], cwd=root)
-    if session_exists(entry['session']):
-        run('tmux', 'kill-session', '-t', '=' + entry['session'])
     del records[branch]
     save(state, records)
-    print('Removed ' + branch)
+    print('Removed ' + branch, flush=True)
+    return entry['session']
 
 
 def switch_workspace():
@@ -241,6 +258,7 @@ def main():
         raise ValueError('Run this command inside a non-bare Git repository.')
     root = Path(trees[0]['worktree']).resolve()
     state = common / 'wt-workspaces.json'
+    removed_session = None
     with (common / 'wt-workspaces.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         records = json.loads(state.read_text()) if state.exists() else {}
@@ -255,14 +273,19 @@ def main():
                     status = 'setup failed'
                 print(f'{branch}\t{status}\t{tree["worktree"]}')
         elif command == 'wt-rm':
-            remove(root, records, state, args.branch, merge_base(root, args.base))
+            removed_session = remove(root, records, state, args.branch,
+                                     merge_base(root, args.base), allow_current=True)
         elif command == 'wt-clean':
             base = merge_base(root, args.base)
             for branch, entry in list(records.items()):
                 reason = removal_reason(root, branch, entry, base)
                 print(f'{branch}: {reason or "eligible for cleanup"}')
                 if args.apply and not reason:
-                    remove(root, records, state, branch, base)
+                    removed = remove(root, records, state, branch, base)
+                    if removed and session_exists(removed):
+                        run('tmux', 'kill-session', '-t', '=' + removed)
+    if removed_session and session_exists(removed_session):
+        run('tmux', 'kill-session', '-t', '=' + removed_session, cwd=root)
     if command == 'wt':
         if os.environ.get('TMUX'):
             return run('tmux', 'switch-client', '-t', '=' + name, capture=False).returncode
