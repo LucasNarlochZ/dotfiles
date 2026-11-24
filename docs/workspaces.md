@@ -31,7 +31,7 @@ Inside tmux, press `prefix W` to open the session picker. Reload the configurati
 | `wt <branch>` | Resume an existing worktree or create one with `wtp`, run its configured hooks, create the session, then attach or switch to it |
 | `wt-list` | List this repository's worktrees, showing running, stopped, unmanaged, or failed setup state |
 | `wt-switch` | Select a live tmux session across repositories through `sesh` and `fzf`; Escape cancels |
-| `wt-rm <branch> [--base <ref>]` | Check safety, ask for the branch name as confirmation, then remove its worktree and stop its session |
+| `wt-rm [<branch>] [--base <ref>]` | Infer the current worktree branch when omitted, check safety, ask for the branch name as confirmation, then remove its worktree and stop its session |
 | `wt-clean [--base <ref>]` | Report eligible workspaces and reasons for skipping others |
 | `wt-clean --apply [--base <ref>]` | Ask for confirmation separately for every eligible workspace |
 | `wt --setup-complete <branch>` | Resume after manually completing a previously failed setup |
@@ -78,7 +78,7 @@ Only branches whose tips are ancestors of the target are eligible. Squash merges
 
 Cleanup refuses the primary worktree, the selected local target branch, locked or missing worktrees, uncommitted changes, untracked files, and unmerged work. It only removes workspaces registered by `wt`.
 
-You can run `wt-rm <branch> --base main` inside the workspace being removed. After confirmation, attached tmux clients move to a session rooted in the primary repository, creating its four-window layout if needed. Cleanup changes its own working directory to the primary repository, rechecks safety, removes the worktree, saves the registry, releases the lock, and finally stops the old session. This ordering lets cleanup finish before terminating its own terminal. If removal fails, the old session remains available, although clients may already have switched.
+Run `wt-rm` inside the workspace being removed to infer its branch from the current directory. Use `wt-rm --base main` when a cleanup target is not configured, or provide a branch explicitly to remove a different workspace. Detached HEAD requires an explicit branch. After confirmation, attached tmux clients move to a session rooted in the primary repository, creating its four-window layout if needed. Cleanup changes its own working directory to the primary repository, rechecks safety, removes the worktree, saves the registry, releases the lock, and finally stops the old session. This ordering lets cleanup finish before terminating its own terminal. If removal fails, the old session remains available, although clients may already have switched.
 
 `wt-clean` continues to skip the current directory's worktree and the current tmux session; use `wt-rm` explicitly to remove those. Outside tmux, cleanup cannot change your parent shell's directory: after removing its current worktree, change that shell to the primary repository.
 

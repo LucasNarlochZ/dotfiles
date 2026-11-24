@@ -240,8 +240,10 @@ def switch_workspace():
 def main():
     command = Path(sys.argv[0]).name
     parser = argparse.ArgumentParser(description='Persistent branch workspaces with wtp and tmux.')
-    if command in ('wt', 'wt-rm'):
+    if command == 'wt':
         parser.add_argument('branch')
+    if command == 'wt-rm':
+        parser.add_argument('branch', nargs='?', help='branch to remove (default: current worktree branch)')
     if command in ('wt-rm', 'wt-clean'):
         parser.add_argument('--base', help='branch containing completed work (default: wt.base or origin/HEAD)')
     if command == 'wt':
@@ -252,6 +254,10 @@ def main():
     require('git', 'tmux')
     if command == 'wt-switch':
         return switch_workspace()
+    if command == 'wt-rm' and args.branch is None:
+        args.branch = git('symbolic-ref', '--quiet', '--short', 'HEAD', check=False).stdout.strip()
+        if not args.branch:
+            raise ValueError('Cannot infer a branch from detached HEAD. Provide a branch explicitly.')
     common = Path(git('rev-parse', '--path-format=absolute', '--git-common-dir').stdout.strip())
     trees = worktrees(Path.cwd())
     if not trees or 'bare' in trees[0]:
