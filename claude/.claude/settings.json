@@ -1,1 +1,13 @@
-{}
+{
+  "enabledPlugins": {
+    "tmux-agent-sidebar@hiroppy": true
+  },
+  "extraKnownMarketplaces": {
+    "hiroppy": {
+      "source": {
+        "source": "directory",
+        "path": "/home/lucas/.tmux/plugins/tmux-agent-sidebar"
+      }
+    }
+  }
+}
