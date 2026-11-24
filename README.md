@@ -140,7 +140,21 @@ tmux is configured for vi-style copy mode, mouse support, clipboard integration,
 | `tmux-continuum` | Automatic session save and restore |
 | `tmux-prefix-highlight` | Show prefix/copy-mode state in the statusline |
 | `tmux-yank` | Clipboard-friendly copy workflow |
+| `tmux-agent-sidebar` | Monitor Claude Code and Codex across sessions |
 | `vim-tmux-navigator` | Move between tmux panes and Vim splits naturally |
+
+### Agent sidebar
+
+Press `prefix + e` to toggle the sidebar in the current window, or `prefix + E` for all windows. Restart Claude Code and Codex after installing their hooks.
+
+On a new machine, install TPM plugins with `prefix + I`, then select the sidebar binary download when prompted. Register and install the Claude Code plugin:
+
+```bash
+claude plugin marketplace add ~/.tmux/plugins/tmux-agent-sidebar
+claude plugin install tmux-agent-sidebar@hiroppy
+```
+
+The Codex dotfiles enable `[features] hooks = true` and include sidebar hooks in `codex/.codex/hooks.json`. If `~/.codex/hooks.json` already exists, merge these event arrays with its existing hooks before applying the Stow package. Keep existing hooks in place.
 
 ### tmux Details
 
