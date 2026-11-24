@@ -156,6 +156,8 @@ claude plugin install tmux-agent-sidebar@hiroppy
 
 The Codex dotfiles enable `[features] hooks = true` and include sidebar hooks in `codex/.codex/hooks.json`. If `~/.codex/hooks.json` already exists, merge these event arrays with its existing hooks before applying the Stow package. Keep existing hooks in place.
 
+Codex sidebar events use `~/.codex/sidebar-hook.py` to find the Codex tmux pane whose working directory matches the event. This avoids shared-daemon hooks inheriting another pane’s `TMUX_PANE`. Updates are skipped when no pane or multiple panes match; use distinct working directories for concurrent Codex panes. Restart Codex after changing hook commands.
+
 ### tmux Details
 
 | Setting | Value |
