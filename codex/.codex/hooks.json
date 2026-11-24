@@ -4,7 +4,7 @@
       {
         "hooks": [
           {
-            "command": "bash ~/.tmux/plugins/tmux-agent-sidebar/hook.sh codex activity-log",
+            "command": "python3 ~/.codex/sidebar-hook.py activity-log",
             "type": "command"
           }
         ],
@@ -15,7 +15,7 @@
       {
         "hooks": [
           {
-            "command": "bash ~/.tmux/plugins/tmux-agent-sidebar/hook.sh codex session-start",
+            "command": "python3 ~/.codex/sidebar-hook.py session-start",
             "type": "command"
           }
         ],
@@ -26,7 +26,7 @@
       {
         "hooks": [
           {
-            "command": "bash ~/.tmux/plugins/tmux-agent-sidebar/hook.sh codex stop",
+            "command": "python3 ~/.codex/sidebar-hook.py stop",
             "type": "command"
           }
         ],
@@ -37,7 +37,7 @@
       {
         "hooks": [
           {
-            "command": "bash ~/.tmux/plugins/tmux-agent-sidebar/hook.sh codex user-prompt-submit",
+            "command": "python3 ~/.codex/sidebar-hook.py user-prompt-submit",
             "type": "command"
           }
         ],
