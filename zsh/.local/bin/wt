@@ -83,6 +83,23 @@ def copy_environment(root, destination):
             shutil.copyfileobj(incoming, outgoing)
 
 
+def initialize_wtp(root, common):
+    config = root / '.wtp.yml'
+    generated = not os.path.lexists(config)
+    if generated:
+        with config.open('x') as output:
+            output.write('version: "1.0"\ndefaults:\n  base_dir: ".worktrees"\n')
+    exclude = common / 'info/exclude'
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    existing = exclude.read_text() if exclude.exists() else ''
+    patterns = ['/.worktrees/'] + (['/.wtp.yml'] if generated else [])
+    missing = [pattern for pattern in patterns if pattern not in existing.splitlines()]
+    if missing:
+        with exclude.open('a') as output:
+            output.write(('\n' if existing and not existing.endswith('\n') else '')
+                         + '\n'.join(missing) + '\n')
+
+
 def start_session(root, branch, entry):
     name = entry['session']
     if session_exists(name):
@@ -107,7 +124,7 @@ def start_session(root, branch, entry):
     return name
 
 
-def create(root, records, state, branch, setup_complete):
+def create(root, records, state, branch, setup_complete, checkout=None):
     valid = git('check-ref-format', '--branch', branch, check=False)
     if branch.startswith('-') or valid.returncode or valid.stdout.strip() != branch:
         raise ValueError('Provide a valid, literal Git branch name.')
@@ -117,12 +134,15 @@ def create(root, records, state, branch, setup_complete):
         raise ValueError('Worktree path changed outside wt; inspect the workspace registry first.')
     if tree is None:
         require('wtp', 'tmuxinator', 'nvim')
+        checkout = checkout or root
+        base = git('rev-parse', '--verify', 'HEAD^{commit}', cwd=checkout).stdout.strip()
+        initialize_wtp(root, state.parent)
         records[branch] = {'session': session_name(root, branch), 'setup': False}
         save(state, records)
         local = git('show-ref', '--verify', '--quiet', 'refs/heads/' + branch, cwd=root, check=False).returncode == 0
         remote = git('for-each-ref', '--format=%(refname)', 'refs/remotes', cwd=root).stdout.splitlines()
         remote = any(ref.partition('refs/remotes/')[2].partition('/')[2] == branch for ref in remote)
-        command = ['wtp', 'add', branch] if local or remote else ['wtp', 'add', '-b', branch]
+        command = ['wtp', 'add', branch] if local or remote else ['wtp', 'add', '-b', branch, base]
         completed = create_worktree(command, root)
         tree = find_tree(root, branch)
         if tree:
@@ -172,6 +192,10 @@ def removal_reason(root, branch, entry, base, allow_current=False, require_merge
     target = Path(entry['path']).resolve()
     if target == root:
         return 'primary worktree'
+    if any(Path(other['worktree']).resolve() != target
+           and Path(other['worktree']).resolve().is_relative_to(target)
+           for other in worktrees(root)):
+        return 'worktree contains other worktrees'
     if not allow_current and Path.cwd().resolve().is_relative_to(target):
         return 'current working directory is inside this worktree'
     if 'locked' in tree or 'prunable' in tree or not target.is_dir():
@@ -272,7 +296,8 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX)
         records = json.loads(state.read_text()) if state.exists() else {}
         if command == 'wt':
-            name = create(root, records, state, args.branch, args.setup_complete)
+            checkout = Path(git('rev-parse', '--show-toplevel').stdout.strip()).resolve()
+            name = create(root, records, state, args.branch, args.setup_complete, checkout)
         elif command == 'wt-list':
             for tree in worktrees(root):
                 branch = tree.get('branch', '(detached)').removeprefix('refs/heads/')
@@ -282,6 +307,7 @@ def main():
                     status = 'setup failed'
                 print(f'{branch}\t{status}\t{tree["worktree"]}')
         elif command == 'wt-rm':
+            base = merge_base(root, args.base) if args.base else None
             removed_session = remove(root, records, state, args.branch,
                                      base, allow_current=True, require_merged=False)
         elif command == 'wt-clean':
@@ -307,7 +333,6 @@ if __name__ == '__main__':
         sys.exit(main())
     except (ValueError, OSError, subprocess.CalledProcessError, EOFError) as error:
         print('wt: ' + str(error), file=sys.stderr)
-            base = merge_base(root, args.base) if args.base else None
         if isinstance(error, subprocess.CalledProcessError) and error.stderr:
             print(error.stderr.strip(), file=sys.stderr)
         sys.exit(1)

@@ -12,14 +12,14 @@ stow zsh tmux
 exec zsh
 ```
 
-From a project:
+From a normal clone checked out on your development branch:
 
 ```sh
 wt feature/alexa
 wt-list
 wt-switch
-wt-clean --base main
-wt-rm feature/alexa --base main
+wt-clean --base dev
+wt-rm
 ```
 
 Inside tmux, press `prefix W` to open the session picker. Reload the configuration with `tmux source-file ~/.tmux.conf` after installing these dotfiles.
@@ -36,7 +36,7 @@ Inside tmux, press `prefix W` to open the session picker. Reload the configurati
 | `wt-clean --apply [--base <ref>]` | Ask for confirmation separately for every eligible workspace |
 | `wt --setup-complete <branch>` | Resume after manually completing a previously failed setup |
 
-New branches start from the primary worktree's current `HEAD`. Existing local branches are reused; remote branches known to Git are passed to `wtp` for tracking. Commands do not fetch. Existing worktrees are adopted without rerunning creation hooks.
+New branches start from the invoking checkout's current commit. For example, run `wt feature/alexa` in a clone checked out on `dev` to create `.worktrees/feature/alexa` inside that clone, based on the current `dev` commit. Uncommitted source changes are not included. Existing local branches are reused; remote branches known to Git are passed to `wtp` for tracking. Commands do not fetch. Existing worktrees are resumed in place without rerunning creation hooks or moving their directories.
 
 Session names contain the repository name, branch name with separators replaced, and a short hash of the repository path and branch. The hash distinguishes names such as `feature/a` and `feature-a`, and repositories sharing the same directory name. Reopening a running session preserves its panes and processes; it does not recreate the four-window layout.
 
@@ -46,12 +46,12 @@ Before starting or resuming the session, `wt` copies `.envrc` and `.env` from th
 
 Default copying happens after `wtp` creation hooks. If a hook needs these files, configure copy hooks before that command:
 
-`wtp` reads `.wtp.yml` in the primary worktree. Configure a separate worktree directory per repository to avoid collisions between repositories with identically named branches. For a repository named `backend`, a configuration could be:
+`wtp` reads `.wtp.yml` in the primary worktree. On first creation, `wt` initializes that file with `defaults.base_dir: ".worktrees"` if no configuration exists. It excludes `.worktrees/` and its generated configuration through the repository's local `.git/info/exclude`, keeping these files out of ordinary Git status output. Existing configuration is preserved and continues to control the directory and hooks; set its `defaults.base_dir` to `.worktrees` for the same layout. For example:
 
 ```yaml
 version: "1.0"
 defaults:
-  base_dir: "../backend.worktrees"
+  base_dir: ".worktrees"
 hooks:
   post_create:
     - type: copy
@@ -62,23 +62,23 @@ hooks:
       command: "uv sync"
 ```
 
-Choose commands appropriate to the project and keep copied secrets ignored by Git. Hooks execute commands from the project's configuration, so review them before using an unfamiliar repository. No dependency installer is selected automatically. Without a project configuration, `wtp` uses its default `../worktrees` location and has no setup hooks.
+Choose commands appropriate to the project and keep copied secrets ignored by Git. Hooks execute commands from the project's configuration, so review them before using an unfamiliar repository. No dependency installer or project hooks are selected automatically. If you want to share a generated configuration, add it explicitly with `git add -f .wtp.yml`.
 
 If creation or a hook fails, `wt` reports the failure and does not start a tmux session. A worktree created before the failure stays available. Complete the failed hooks manually in that worktree, then use `wt --setup-complete <branch>` to acknowledge the repair. Ordinary resume refuses a workspace whose setup is still marked incomplete.
 
 ## Cleanup safeguards
 
-Cleanup compares the branch with `--base`, then repository configuration `wt.base`, then the local `origin/HEAD` reference, in that order. Configure a persistent target if needed:
+`wt-clean` compares branches with `--base`, then repository configuration `wt.base`, then the local `origin/HEAD` reference, in that order. Configure a persistent target if needed:
 
 ```sh
-git config wt.base main
+git config wt.base dev
 ```
 
-Only branches whose tips are ancestors of the target are eligible. Squash merges and rebases may leave a branch ineligible; inspect it manually. Remote references reflect the last fetch.
+Only branches whose tips are ancestors of the target are eligible for `wt-clean`. Squash merges and rebases may leave a branch ineligible; inspect it manually. Remote references reflect the last fetch. Explicit `wt-rm` also permits unmerged branches, always retains the branch, and does not require a merge target. Its optional `--base` protects that local target branch from removal without requiring other branches to be merged into it.
 
-Cleanup refuses the primary worktree, the selected local target branch, locked or missing worktrees, uncommitted changes, untracked files, and unmerged work. It only removes workspaces registered by `wt`.
+Cleanup refuses the primary worktree, the selected local target branch, worktrees containing other worktrees, locked or missing worktrees, uncommitted changes, and untracked files. It only removes workspaces registered by `wt`.
 
-Run `wt-rm` inside the workspace being removed to infer its branch from the current directory. Use `wt-rm --base main` when a cleanup target is not configured, or provide a branch explicitly to remove a different workspace. Detached HEAD requires an explicit branch. After confirmation, attached tmux clients move to a session rooted in the primary repository, creating its four-window layout if needed. Cleanup changes its own working directory to the primary repository, rechecks safety, removes the worktree, saves the registry, releases the lock, and finally stops the old session. This ordering lets cleanup finish before terminating its own terminal. If removal fails, the old session remains available, although clients may already have switched.
+Run `wt-rm` inside the workspace being removed to infer its branch from the current directory, or provide a branch explicitly to remove a different workspace. Detached HEAD requires an explicit branch. After confirmation, attached tmux clients move to a session rooted in the primary repository, creating its four-window layout if needed. Cleanup changes its own working directory to the primary repository, rechecks safety, removes the worktree, saves the registry, releases the lock, and finally stops the old session. This ordering lets cleanup finish before terminating its own terminal. If removal fails, the old session remains available, although clients may already have switched.
 
 `wt-clean` continues to skip the current directory's worktree and the current tmux session; use `wt-rm` explicitly to remove those. Outside tmux, cleanup cannot change your parent shell's directory: after removing its current worktree, change that shell to the primary repository.
 
