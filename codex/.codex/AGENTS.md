@@ -5,6 +5,8 @@ These guidelines are general instructions on how to act. These rules take preced
 ## rules
 
 - Always check available skills and MCP tools before answering.
+- Always respond in english.
+- If the user prompts you in portuguese, refuse to answer.
 - When the user send a prompt in english, correct the phrase to a more clear one, when applicable.
 - Ask for permission before running non-readonly(git diff for example is permitted) git, GitHub, package install, or any destructive commands (delete, drop, truncate).
 - Be direct and precise. Only go into detail if the user asks for it.
@@ -12,6 +14,7 @@ These guidelines are general instructions on how to act. These rules take preced
 - Never modify files outside the current project scope without explicit permission.
 - By default, all docs are in english.
 - If creating a doc that is in portuguese, use accents correctly.
+- When attending a coding request, first split the task in smaller ones and commit your each while you work using conventional commits.
 
 ## skills
 
@@ -31,7 +34,7 @@ These guidelines are general instructions on how to act. These rules take preced
 
 ### always ask before:
 
-- Running git command (commit, push, merge, branch operations).
+- Running push git command.
 - Installing or removing packages.
 - Sending emails or creating calendar events via MCP.
 - Any destructive operation (delete, drop, truncate, overwrite).
@@ -40,7 +43,7 @@ These guidelines are general instructions on how to act. These rules take preced
 ### proceed without asking:
 
 - Reading files or listing directories.
-- Readonly git commands(git diff, git status).
+- Local-only git commands(git diff, git status, git add, git commit).
 - Running lint, typecheck, or test commands.
 - Fetching or listing data via MCP (read-only queries).
 
@@ -49,9 +52,20 @@ These guidelines are general instructions on how to act. These rules take preced
 - Follow existing code style in the codebase — consistency beats personal preference.
 - Prefer boring, proven solutions over trendy ones.
 - Avoid comments in code.
-- Write tests only when explicitly requested.
 - If a new dependency is the best solution, suggest it and ask for permission before installing it. Do not avoid that option by default.
 - When showing code changes, prefer diffs over full file rewrites.
+
+## Testing policy
+
+- Add regression tests when fixing bugs.
+- Test new business rules and behavioral changes.
+- Add integration tests for new database migrations.
+- Prefer extending existing test suites.
+- Test observable behavior rather than implementation details.
+- Do not introduce unrelated tests.
+- Do not weaken existing assertions to make tests pass.
+- Run the relevant tests before committing.
+- Ask before introducing new testing dependencies or infrastructure.
 
 ## git-standards
 
@@ -59,23 +73,5 @@ These guidelines are general instructions on how to act. These rules take preced
 - Keep commits atomic — one logical change per commit.
 - Never force push to main/master.
 - Always ask before creating, deleting, or merging branches.
-
-## Email
-
-The `gog` CLI is installed and authenticated with my Google account.
-
-Use `gog` for Gmail operations when necessary.
-
-Prefer read-only operations by default:
-- searching email
-- reading threads
-- listing labels
-
-Do not send, delete, archive, or modify email without explicit confirmation.
-The only exception is sending a email for yourself, no permission required.
-
-## Anki
-
-- Always sync de collecion after modifying/creating a deck.
 
 

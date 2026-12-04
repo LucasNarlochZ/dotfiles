@@ -53,9 +53,20 @@ These guidelines are general instructions on how to act. These rules take preced
 - Follow existing code style in the codebase — consistency beats personal preference.
 - Prefer boring, proven solutions over trendy ones.
 - Avoid comments in code.
-- Write tests only when explicitly requested.
 - If a new dependency is the best solution, suggest it and ask for permission before installing it. Do not avoid that option by default.
 - When showing code changes, prefer diffs over full file rewrites.
+
+## Testing policy
+
+- Add regression tests when fixing bugs.
+- Test new business rules and behavioral changes.
+- Add integration tests for new database migrations.
+- Prefer extending existing test suites.
+- Test observable behavior rather than implementation details.
+- Do not introduce unrelated tests.
+- Do not weaken existing assertions to make tests pass.
+- Run the relevant tests before committing.
+- Ask before introducing new testing dependencies or infrastructure.
 
 ## git-standards
 
