@@ -52,7 +52,30 @@ vim.keymap.set('n', '<leader>c', treeApi.tree.close)
 -- Indent Format
 vim.keymap.set("n", "<leader>=", "ggvG=", opts)
 
-vim.keymap.set("n", "<leader>s", [[:%s/\<<C-r><C-w>\>/<C-r><C-w>/gI<Left><Left><Left>]])
+
+vim.keymap.set("n", "<leader>k", vim.lsp.buf.signature_help, {
+    desc = "Show function signature",
+})
+
+vim.keymap.set("x", "<leader>r", function()
+    vim.cmd('normal! "zy')
+    local selected = vim.fn.getreg("z")
+    local pattern = "\\V" .. vim.fn.escape(selected, [[\/]])
+    local replacement = vim.fn.input("Replace with: ")
+
+    if replacement ~= "" then
+        vim.cmd(("%s/%s/%s/gc"):format(
+            pattern,
+            vim.fn.escape(replacement, [[\/&]])
+        ))
+    end
+end, { desc = "Replace visual selection in file" })
+
+vim.keymap.set("n", "<leader>sa", function()
+    local old = vim.fn.input("Replace: ")
+    local new = vim.fn.input("With: ")
+    vim.cmd(("argdo %%s/\\<%s\\>/%s/gce | update"):format(old, new))
+end, { desc = "Replace word in argument list" })
 
 vim.keymap.set("n", "<Esc><Esc>", ":noh<CR>")
 
